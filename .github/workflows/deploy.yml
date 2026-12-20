@@ -14,7 +14,7 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ghcr.io/destroyerofcode/diplomovka
+  IMAGE_NAME: ghcr.io/destroyerofcode/cloud-security
 
 jobs:
   test:

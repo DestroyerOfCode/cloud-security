@@ -5,8 +5,8 @@
   become: false
 
   vars:
-    app_name: diplomovka
-    image_name: ghcr.io/destroyerofcode/diplomovka
+    app_name: cloud-security
+    image_name: ghcr.io/destroyerofcode/cloud-security
     deploy_image_tag: latest
     app_port: 8080
     health_url: http://127.0.0.1:8080/greet/joe
