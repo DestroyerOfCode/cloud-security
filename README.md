@@ -196,12 +196,15 @@ to publish image to github:
 then in hetzner
 1. docker login ghcr.io
 2. docker pull ghcr.io/destroyerofcode/diplomovka:latest
-3. docker run -d   --name diplomovka   -p 8080:8080   ghcr.io/destroyerofcode/diplomovka:latest
+3. docker run -d \
+   --name diplomovka \
+   --restart unless-stopped \
+   -p 127.0.0.1:8080:8080 \
+   ghcr.io/destroyerofcode/diplomovka:latest
 
 To deploy the nginx server:
 1. create a user on hetzner called deploy.
 2. run ssh-copy-id -i ~/.ssh/id_rsa.pub deploy@178.104.252.161
 3. verify connection: ssh deploy@178.104.252.161
 4. ansible-playbook -i ansible/inventory/prod.ini ansible/playbooks/install-nginx.yml -K
-2. 
    

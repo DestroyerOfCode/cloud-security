@@ -1,6 +1,6 @@
 ---
 - name: Install and configure Nginx reverse proxy
-  hosts: webservers
+  hosts: webservers #toto mame inventory/ z prod.ini
   become: true
 
   tasks:
@@ -11,21 +11,32 @@
         update_cache: true
 
     - name: Deploy Nginx configuration
-      ansible.builtin.copy:
+      ansible.builtin.copy: # Modul copy slúži na kopírovanie súborov z Control Node na Managed Node.
+        # - Control Node = počítač, na ktorom spúšťaš Ansible.
+        # - Managed Node = Hetzner VPS.
+        # Ansible teda vezme súbor z tvojho lokálneho Git repozitára a prenesie ho na server.
         src: ../files/nginx.conf
         dest: /etc/nginx/sites-available/nginx.conf
         owner: root
         group: root
         mode: "0644"
       notify: Reload Nginx
-# it is needed to disable the default nginx because otherwise there would be two concurrently running instance
+
+    # Disable the default Debian virtual host to avoid conflicts with the application site.
     - name: Disable Debian default site
       ansible.builtin.file:
         path: /etc/nginx/sites-enabled/default
         state: absent
+        # Hovorí Ansible, že daný súbor alebo odkaz nemá existovať.
+        # Ak existuje, odstráni ho.
+        # Ak už neexistuje, nič neurobí.
       notify: Reload Nginx
 
     - name: Enable application site
+      #  equivalent to:
+      #  sudo ln -s \
+      #  /etc/nginx/sites-available/nginx.conf \
+      #  /etc/nginx/sites-enabled/nginx.conf
       ansible.builtin.file:
         src: /etc/nginx/sites-available/nginx.conf
         dest: /etc/nginx/sites-enabled/nginx.conf
@@ -33,17 +44,45 @@
       notify: Reload Nginx
 
     - name: Validate Nginx configuration
+      # Modul na vykonávanie príkazov na vzdialenom serveri.
       ansible.builtin.command:
         cmd: nginx -t
       changed_when: false
 
     - name: Ensure Nginx is running
+      # Modul na správu systémových služieb.
+      # Vie napríklad:
+      #- spustiť službu,
+      #- zastaviť službu,
+      #- reštartovať službu,
+      #- reloadovať službu,
+      #- nastaviť automatické spúšťanie.
       ansible.builtin.service:
         name: nginx
+        # Rozdiel medzi state a enabled:
+        #- state: started – Nginx beží teraz.
+        #- enabled: true – Nginx sa spustí aj po reštarte servera.
         state: started
         enabled: true
 
+    # Handlers sú špeciálne tasks.
+    #
+    #Rozdiel medzi obyčajným taskom a handlerom:
+    #Task
+    # Vykonáva sa podľa poradia v playbooku
+    # Vykonáva sa až na konci play
+    # Spustí sa pri každom playbook run (ak nie je podmienený)
+    #Handler
+    # Spustí sa len po upozornení cez notify
+    # Používa sa na bežné operácie
+    # Ideálny na reload/reštart po zmene konfigurácie
   handlers:
+    - name: Validate Nginx configuration
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+      notify: Reload Nginx
+
     - name: Reload Nginx
       ansible.builtin.service:
         name: nginx
