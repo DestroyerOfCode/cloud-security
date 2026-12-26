@@ -207,4 +207,6 @@ To deploy the nginx server:
 2. run ssh-copy-id -i ~/.ssh/id_rsa.pub deploy@178.104.252.161
 3. verify connection: ssh deploy@178.104.252.161
 4. ansible-playbook -i ansible/inventory/prod.ini ansible/playbooks/install-nginx.yml -K
+
+Now there is a working CI/CD and the ansible playbook deploy-app starts the deployment
    

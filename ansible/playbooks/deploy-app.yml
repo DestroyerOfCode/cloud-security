@@ -1,4 +1,3 @@
-
 ---
 - name: Deploy Helidon application
   hosts: webservers
@@ -10,6 +9,7 @@
     deploy_image_tag: latest
     app_port: 8080
     health_url: http://127.0.0.1:8080/greet/joe
+    rollback_health_url: http://127.0.0.1:8080/greet/joe
 
   tasks:
     - name: Get currently deployed image ID
@@ -37,6 +37,14 @@
               docker run -d
               --name {{ app_name }}
               --restart unless-stopped
+              --user 10001:10001
+              --cap-drop ALL
+              --security-opt no-new-privileges:true
+              --read-only
+              --tmpfs /tmp:rw,noexec,nosuid,size=64m
+              --memory 512m
+              --cpus 1.0
+              --pids-limit 100
               -p 127.0.0.1:{{ app_port }}:{{ app_port }}
               {{ image_name }}:{{ deploy_image_tag }}
 
@@ -46,7 +54,7 @@
             method: GET
             status_code: 200
           register: health_check
-          retries: 20
+          retries: 3
           delay: 3
           until: health_check.status | default(0) == 200
 
@@ -57,18 +65,52 @@
           failed_when: false
           changed_when: true
 
-        - name: Restore previous container
-          ansible.builtin.command:
-            cmd: >-
-              docker run -d
-              --name {{ app_name }}
-              --restart unless-stopped
-              -p 127.0.0.1:{{ app_port }}:{{ app_port }}
-              {{ previous_image.stdout }}
-          when: previous_image.rc == 0 and previous_image.stdout | length > 0
+        - name: Rollback to previous version
+          block:
+            - name: Restore previous container
+              ansible.builtin.command:
+                cmd: >-
+                  docker run -d
+                  --name {{ app_name }}
+                  --restart unless-stopped
+                  --user 10001:10001
+                  --cap-drop ALL
+                  --security-opt no-new-privileges:true
+                  --read-only
+                  --tmpfs /tmp:rw,noexec,nosuid,size=64m
+                  --memory 512m
+                  --cpus 1.0
+                  --pids-limit 100
+                  -p 127.0.0.1:{{ app_port }}:{{ app_port }}
+                  {{ previous_image.stdout }}
+              when:
+                - previous_image.rc == 0
+                - previous_image.stdout | length > 0
+
+            - name: Verify restored application health
+              ansible.builtin.uri:
+                url: "{{ rollback_health_url }}"
+                method: GET
+                status_code: 200
+              register: rollback_health_check
+              retries: 3
+              delay: 3
+              until: rollback_health_check.status | default(0) == 200
+
+          rescue:
+            - name: Report rollback failure
+              ansible.builtin.fail:
+                msg: >-
+                  CRITICAL: Deployment failed and rollback was unsuccessful.
+                  The application may be unavailable.
+                  Check Docker logs and container status on the server.
+
+          when:
+            - previous_image.rc == 0
+            - previous_image.stdout | length > 0
 
         - name: Report deployment failure
           ansible.builtin.fail:
             msg: >-
-              Deployment failed. Previous image restoration was attempted.
-              Check the Docker logs on the server.
+              Deployment failed. Rollback was attempted if a previous image was available.
+                Check Docker logs and container status on the server.
