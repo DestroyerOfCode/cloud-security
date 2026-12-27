@@ -1,0 +1,44 @@
+- name: Deploy Docker security profiles
+  hosts: webservers
+  become: true
+
+  tasks:
+    - name: Ensure AppArmor is installed
+      ansible.builtin.apt:
+        name: apparmor
+        state: present
+        update_cache: true
+
+    - name: Copy custom AppArmor profile
+      ansible.builtin.copy:
+        src: ../files/apparmor/cloud-security
+        dest: /etc/apparmor.d/cloud-security
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Load custom AppArmor profile
+      ansible.builtin.command:
+        cmd: apparmor_parser -r /etc/apparmor.d/cloud-security
+      changed_when: true
+
+    - name: Create directory for custom Seccomp profiles
+      ansible.builtin.file:
+        path: /etc/docker/seccomp
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Copy custom Seccomp profile
+      ansible.builtin.copy:
+        src: ../files/seccomp/cloud-security.json
+        dest: /etc/docker/seccomp/cloud-security.json
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Validate Seccomp JSON profile
+      ansible.builtin.command:
+        cmd: python3 -m json.tool /etc/docker/seccomp/cloud-security.json
+      changed_when: false
