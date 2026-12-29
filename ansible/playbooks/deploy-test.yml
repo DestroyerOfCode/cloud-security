@@ -5,7 +5,7 @@
 
   vars:
     app_name: cloud-security-test
-    image_name: ghcr.io/destroyerofcode/cloud-security
+    image_name: ghcr.io/destroyerofcode/cloud-security-test
     container_port: 8080
     host_port: 18080
     healthcheck_path: /greet/joe
