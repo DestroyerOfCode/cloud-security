@@ -4,7 +4,7 @@
   become: false
 
   vars:
-    app_name: cloud-security
+    app_name: cloud-security-test
     image_name: ghcr.io/destroyerofcode/cloud-security
     container_port: 8080
     host_port: 18080
