@@ -6,87 +6,10 @@
   vars:
     app_name: cloud-security
     image_name: ghcr.io/destroyerofcode/cloud-security
-    deploy_image_tag: latest
-    app_port: 8080
-    health_url: http://127.0.0.1:8080/greet/joe
-    rollback_health_url: http://127.0.0.1:8080/greet/joe
+    container_port: 8080
+    host_port: 8080
+    healthcheck_path: /greet/joe
 
   tasks:
-    - name: Get currently deployed image ID
-      ansible.builtin.command:
-        cmd: docker inspect --format {% raw %}'{{.Image}}'{% endraw %} {{ app_name }}
-      register: previous_image
-      changed_when: false
-      failed_when: false
-
-    - name: Pull new Docker image
-      ansible.builtin.command:
-        cmd: docker pull {{ image_name }}:{{ deploy_image_tag }}
-
-    - name: Deploy new container
-      block:
-        - name: Remove existing container
-          ansible.builtin.command:
-            cmd: docker rm -f {{ app_name }}
-          failed_when: false
-          changed_when: true
-
-        - name: Start new container
-          ansible.builtin.include_tasks: tasks/start-container.yml
-          vars:
-            container_image: "{{ image_name }}:{{ deploy_image_tag }}"
-
-        - name: Wait for application health check
-          ansible.builtin.uri:
-            url: "{{ health_url }}"
-            method: GET
-            status_code: 200
-          register: health_check
-          retries: 3
-          delay: 3
-          until: health_check.status | default(0) == 200
-
-      rescue:
-        - name: Remove failed container
-          ansible.builtin.command:
-            cmd: docker rm -f {{ app_name }}
-          failed_when: false
-          changed_when: true
-
-        - name: Rollback to previous version
-          block:
-            - name: Restore previous container
-              ansible.builtin.include_tasks: tasks/start-container.yml
-              vars:
-                container_image: "{{ previous_image.stdout }}"
-              when:
-                - previous_image.rc == 0
-                - previous_image.stdout | length > 0
-
-            - name: Verify restored application health
-              ansible.builtin.uri:
-                url: "{{ rollback_health_url }}"
-                method: GET
-                status_code: 200
-              register: rollback_health_check
-              retries: 3
-              delay: 3
-              until: rollback_health_check.status | default(0) == 200
-
-          rescue:
-            - name: Report rollback failure
-              ansible.builtin.fail:
-                msg: >-
-                  CRITICAL: Deployment failed and rollback was unsuccessful.
-                  The application may be unavailable.
-                  Check Docker logs and container status on the server.
-
-          when:
-            - previous_image.rc == 0
-            - previous_image.stdout | length > 0
-
-        - name: Report deployment failure
-          ansible.builtin.fail:
-            msg: >-
-              Deployment failed. Rollback was attempted if a previous image was available.
-                Check Docker logs and container status on the server.
+    - name: Deploy production application
+      ansible.builtin.include_tasks: tasks/deploy-container.yml

@@ -1,0 +1,80 @@
+---
+- name: Get currently deployed image ID
+  ansible.builtin.command:
+    cmd: >-
+      docker inspect
+      --format {% raw %}'{{.Config.Image}}'{% endraw %} {{ app_name }}
+  register: previous_image_reference
+  changed_when: false
+  failed_when: false
+
+- name: Deploy application
+  block:
+
+    - name: Pull new Docker image
+      ansible.builtin.command:
+        cmd: docker pull {{ image_name }}:{{ deploy_image_tag }}
+
+    - name: Remove existing container
+      ansible.builtin.command:
+        cmd: docker rm -f {{ app_name }}
+      when: previous_image_reference.rc == 0
+
+    - name: Start new container
+      ansible.builtin.include_tasks: start-container.yml
+      vars:
+        container_image: "{{ image_name }}:{{ deploy_image_tag }}"
+
+    - name: Wait for application health check
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ host_port }}{{ healthcheck_path }}"
+        status_code: 200
+      register: health_check
+      retries: 20
+      delay: 3
+      until: health_check.status == 200
+
+  rescue:
+    - name: Rollback application
+      block:
+
+        - name: Remove failed container
+          ansible.builtin.command:
+            cmd: docker rm -f {{ app_name }}
+          failed_when: false
+          changed_when: true
+
+        - name: Restore previous container
+          ansible.builtin.include_tasks: tasks/start-container.yml
+          vars:
+            container_image: "{{ previous_image_reference.stdout }}"
+          when:
+            - previous_image_reference.rc == 0
+            - previous_image_reference.stdout | length > 0
+
+        - name: Verify restored application health
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ host_port }}{{ healthcheck_path }}"
+            method: GET
+            status_code: 200
+          register: rollback_health_check
+          retries: 3
+          delay: 3
+          until: rollback_health_check.status | default(0) == 200
+          when:
+            - previous_image_reference.rc == 0
+            - previous_image_reference.stdout | trim | length > 0
+
+      rescue:
+        - name: Report rollback failure
+          ansible.builtin.fail:
+            msg: >-
+              CRITICAL: Deployment of {{ app_name }} failed
+              and rollback was unsuccessful.
+              Manual intervention is required.
+
+    - name: Report deployment failure
+      ansible.builtin.fail:
+        msg: >-
+          Deployment of {{ app_name }} failed.
+          Previous version rollback was attempted.
