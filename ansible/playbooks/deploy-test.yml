@@ -1,0 +1,15 @@
+---
+- name: Deploy Test Environment
+  hosts: webservers
+  become: false
+
+  vars:
+    app_name: cloud-security-test
+    image_name: ghcr.io/destroyerofcode/cloud-security-test
+    container_port: 8080
+    host_port: 18080
+    healthcheck_path: /greet/joe
+
+  tasks:
+    - name: Deploy test application
+      ansible.builtin.include_tasks: tasks/deploy-container.yml

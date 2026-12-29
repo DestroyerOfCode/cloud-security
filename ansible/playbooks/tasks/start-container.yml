@@ -1,9 +1,10 @@
+---
 - name: Start application container
   ansible.builtin.command:
     cmd: >-
       docker run -d
       --name {{ app_name }}
-      --restart unless-stopped
+      --restart {{ container_restart_policy | default('unless-stopped') }}
       --user 10001:10001
       --cap-drop ALL
       --security-opt no-new-privileges:true
@@ -14,5 +15,5 @@
       --memory 512m
       --cpus 1.0
       --pids-limit 100
-      -p 127.0.0.1:{{ app_port }}:{{ app_port }}
+      -p 127.0.0.1:{{ host_port }}:{{ container_port }}
       {{ container_image }}
